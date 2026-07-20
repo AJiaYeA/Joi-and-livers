@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>轴伊贴贴统计</title>
+  <style>
+    :root { color-scheme: dark; --pink:#fb7299; --card:#181b23; --muted:#a9afbd; }
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; font-family:Inter,"PingFang SC","Microsoft YaHei",sans-serif; color:#f6f7fb; background:radial-gradient(circle at 80% 0,#2d1d35 0,transparent 35%),#0d0f14; }
+    .ranking-shell { width:calc(100% - 48px); max-width:1440px; margin:24px auto; padding:14px; overflow:hidden; background:linear-gradient(145deg,#191c25dd,#11131ae8); border:1px solid #2d323e; border-radius:20px; box-shadow:0 22px 55px #0005; }
+    .ranking-list { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; }
+    .rank-card { position:relative; display:grid; grid-template-columns:38px auto minmax(0,1fr); align-items:center; gap:10px; width:100%; min-width:0; min-height:68px; padding:9px 12px; overflow:hidden; color:inherit; font:inherit; text-align:left; background:#20242d; border:1px solid #303641; border-radius:11px; cursor:pointer; transition:.2s ease; }
+    .rank-card:hover { transform:translateY(-2px); border-color:#fb729988; background:#292d38; box-shadow:0 8px 20px #0004; }
+    .rank-card:focus-visible { outline:2px solid var(--pink); outline-offset:2px; }
+    .rank-card::after { content:""; position:absolute; inset:auto -30px -55px auto; width:130px; height:100px; background:radial-gradient(circle,#fb72991f,transparent 68%); pointer-events:none; }
+    .rank-number { position:relative; z-index:1; color:#747b87; font-weight:900; font-style:italic; text-align:center; line-height:1; }
+    .rank-number { font-size:24px; }
+    .rank-1 .rank-number { color:#f4c84e; text-shadow:0 5px 22px #f4c84e33; }
+    .rank-2 .rank-number { color:#c2cad5; text-shadow:0 5px 22px #c2cad533; }
+    .rank-3 .rank-number { color:#d98b5d; text-shadow:0 5px 22px #d98b5d33; }
+    .rank-avatar-stack { position:relative; z-index:1; display:flex; align-items:center; flex:none; }
+    .rank-avatar { display:grid; place-items:center; flex:none; overflow:hidden; color:#fff; font-weight:800; background:linear-gradient(135deg,#fb7299,#7957d5); border:2px solid #2a2e38; border-radius:50%; box-shadow:0 5px 16px #0005; }
+    .rank-avatar + .rank-avatar { margin-left:-14px; }
+    .rank-avatar { width:44px; height:44px; font-size:15px; }
+    .rank-avatar img { width:100%; height:100%; object-fit:cover; }
+    .rank-details { position:relative; z-index:1; min-width:0; }
+    .rank-name { overflow:hidden; font-weight:750; line-height:1.35; text-overflow:ellipsis; }
+    .rank-name { font-size:13px; white-space:nowrap; }
+    .rank-score { margin-top:5px; color:#ff9ab8; font-weight:700; }
+    .rank-score { font-size:12px; }
+    .ranking-empty { grid-column:1 / -1; padding:36px; color:var(--muted); text-align:center; }
+    .layout { display:grid; grid-template-columns:minmax(190px,17%) minmax(0,1fr); gap:clamp(24px,3vw,52px); width:calc(100% - 48px); max-width:1440px; margin:auto; padding:0 0 32px; }
+    main { min-width:0; }
+    .filters { min-width:0; }
+    .filters-label { margin:0 0 12px; color:var(--muted); font-size:12px; text-align:center; letter-spacing:.12em; }
+    .filter-list { display:flex; flex-direction:column; gap:14px; }
+    .filter-button { display:flex; justify-content:center; align-items:center; gap:10px; width:100%; min-height:42px; padding:9px 15px; color:#eef0f5; font-weight:600; text-align:center; background:#292d38; border:1px solid #373c49; border-radius:999px; cursor:pointer; transition:.2s ease; }
+    .filter-button:hover { transform:translateX(4px); background:#343946; }
+    .filter-button.active { color:white; background:linear-gradient(135deg,#fb7299,#e95784); border-color:#ff9ab8; box-shadow:0 8px 22px #fb729933; }
+    .filter-count { color:#7f8797; font-size:11px; }
+    .filter-button.active .filter-count { color:#ffe6ed; }
+    .filter-pagination { display:flex; justify-content:center; align-items:center; gap:8px; margin-top:14px; color:var(--muted); font-size:12px; }
+    .filter-pagination button { width:30px; height:28px; color:#dfe2e9; background:#20242d; border:1px solid #343946; border-radius:8px; cursor:pointer; }
+    .filter-pagination button:disabled { opacity:.3; cursor:default; }
+    .summary { display:flex; align-items:center; min-height:44px; margin-bottom:10px; padding:0 18px; color:#f1f2f6; font-size:18px; font-weight:600; background:#181b23; border:1px solid #292d38; border-radius:12px; }
+    .source-tabs, .year-tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+    .source-button, .year-button { min-width:72px; height:34px; padding:0 14px; color:var(--muted); background:#181b23; border:1px solid #292d38; border-radius:9px; cursor:pointer; }
+    .source-button:hover, .source-button.active, .year-button:hover, .year-button.active { color:white; border-color:#fb729988; background:#fb72991a; }
+    .source-button.active { color:white; background:linear-gradient(135deg,#fb7299,#e95784); border-color:#ff9ab8; }
+    .grid { display:flex; flex-direction:column; gap:9px; }
+    .card { display:grid; grid-template-columns:210px 1fr; height:126px; overflow:hidden; color:inherit; text-decoration:none; background:var(--card); border:1px solid #292d38; border-radius:12px; box-shadow:0 7px 18px #0003; transition:.2s ease; }
+    .card:hover { transform:translateX(-5px); border-color:#fb729988; box-shadow:0 10px 26px #0006; }
+    .cover { position:relative; aspect-ratio:16/9; background:linear-gradient(135deg,#252a36,#151820); overflow:hidden; }
+    .cover img { width:100%; height:100%; object-fit:cover; display:block; }
+    .badge { position:absolute; right:8px; bottom:8px; padding:3px 7px; border-radius:6px; font-size:11px; background:#090a0dcc; backdrop-filter:blur(8px); }
+    .info { display:flex; flex-direction:column; padding:11px 14px; min-width:0; }
+    .topline { display:flex; align-items:flex-start; gap:14px; min-width:0; }
+    h2 { flex:1; margin:0; font-size:15px; line-height:1.4; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+    .two-person-tag { display:inline-block; margin-right:8px; padding:1px 7px; color:white; font-size:12px; font-weight:800; line-height:1.5; vertical-align:1px; background:linear-gradient(135deg,#ff9f43,#f04472); border-radius:5px; box-shadow:0 2px 8px #f0447266; }
+    .bvid { flex:none; color:#7f8797; font-size:12px; font-style:italic; line-height:1.75; }
+    .date { margin-top:7px; color:#d5d9e2; font-size:15px; }
+    .meta { display:flex; justify-content:space-between; gap:12px; margin-top:auto; color:var(--muted); font-size:12px; }
+    .pagination { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:7px; margin-top:14px; }
+    .pagination button { min-width:34px; height:32px; padding:0 10px; color:#dfe2e9; background:#181b23; border:1px solid #292d38; border-radius:8px; cursor:pointer; }
+    .pagination button:hover:not(:disabled), .pagination button.active { color:white; border-color:var(--pink); background:#fb729922; }
+    .pagination button:disabled { opacity:.35; cursor:default; }
+    .status { padding:36px 0; color:var(--muted); text-align:center; }
+    .error { color:#ff9cad; }
+    @media (max-width:760px) {
+      .ranking-shell { width:calc(100% - 24px); margin:12px auto; padding:14px; }
+      .ranking-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .layout { display:block; width:calc(100% - 24px); padding-top:12px; }
+      .filters { padding:0 0 12px; }
+      .filter-list { flex-direction:row; flex-wrap:wrap; gap:6px; }
+      .filter-button { width:auto; }
+      .filters-label { text-align:left; }
+    }
+    @media (max-width:620px) {
+      .ranking-list { grid-template-columns:1fr; }
+      .card { grid-template-columns:135px 1fr; height:112px; }
+      .cover { height:100%; aspect-ratio:auto; }
+      .info { padding:9px 10px; }
+      .topline { display:block; }
+      h2 { font-size:14px; }
+      .bvid { display:block; margin-top:2px; }
+      .date { margin-top:4px; font-size:13px; }
+    }
+  </style>
+</head>
+<body>
+  <section class="ranking-shell" aria-label="贴贴贡献排行榜">
+    <div class="ranking-list" id="rankingList"><p class="ranking-empty">排行榜将在视频统计完成后生成…</p></div>
+  </section>
+  <div class="layout">
+    <aside class="filters" aria-label="按名字筛选">
+      <div class="filters-label">名字筛选</div>
+      <div class="filter-list" id="filterList"></div>
+      <nav class="filter-pagination" id="filterPagination" aria-label="名字分页"></nav>
+    </aside>
+    <main>
+      <div class="summary" id="summary">正在统计视频…</div>
+      <nav class="source-tabs" id="sourceTabs" aria-label="按来源筛选"></nav>
+      <nav class="year-tabs" id="yearTabs" aria-label="按年份筛选"></nav>
+      <section class="grid" id="videos" aria-live="polite"><p class="status">正在读取视频来源文件…</p></section>
+      <nav class="pagination" id="pagination" aria-label="视频分页"></nav>
+    </main>
+  </div>
+  <script>
+    const grid = document.querySelector('#videos');
+    const pagination = document.querySelector('#pagination');
+    const filterList = document.querySelector('#filterList');
+    const filterPagination = document.querySelector('#filterPagination');
+    const summary = document.querySelector('#summary');
+    const sourceTabs = document.querySelector('#sourceTabs');
+    const yearTabs = document.querySelector('#yearTabs');
+    const rankingList = document.querySelector('#rankingList');
+    const PAGE_SIZE = 10;
+    const FILTER_PAGE_SIZE = 10;
+    const SOURCE_FILES = [
+      { key:'src', file:'src.txt', label:'src' },
+      { key:'liver', file:'src(liver).txt', label:'liver' },
+      { key:'fanmade', file:'src(fanmade).txt', label:'fanmade' }
+    ];
+    let videos = [], entries = [], currentPage = 1, filterPage = 1;
+    let identityByName = new Map();
+    const avatarPromises = new Map();
+    let selectedSource = 'src', selectedName = '全部', selectedYear = '全部年份', lastSource = '';
+
+    function card(video, showTwoPersonTag = false) {
+      const a = document.createElement('a');
+      a.className = 'card';
+      a.href = `https://www.bilibili.com/video/${video.bvid}`;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      const twoPersonTag = showTwoPersonTag ? '<span class="two-person-tag">双人贴</span>' : '';
+      a.innerHTML = `<div class="cover"><img src="${video.pic.replace('http:','https:')}" alt="" referrerpolicy="no-referrer"><span class="badge">${formatDuration(video.duration)}</span></div><div class="info"><div class="topline"><h2>${twoPersonTag}${escapeHtml(video.title)}</h2><span class="bvid">${video.bvid}</span></div><div class="date">${formatDate(video.pubdate)}</div><div class="meta"><span>${escapeHtml(video.owner?.name || '哔哩哔哩')}</span><span>点击播放 →</span></div></div>`;
+      return a;
+    }
+
+    async function loadVideo(bvid) {
+      try {
+        const response = await fetch(`/api/video?bvid=${encodeURIComponent(bvid)}`, { cache:'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const result = await response.json();
+        return { bvid, data:result.data || null };
+      } catch (error) {
+        return { bvid, data:null };
+      }
+    }
+
+    async function loadVideos(bvids, concurrency = 6, onProgress = () => {}) {
+      const results = new Array(bvids.length);
+      let nextIndex = 0, completed = 0;
+      async function worker() {
+        while (nextIndex < bvids.length) {
+          const index = nextIndex++;
+          results[index] = await loadVideo(bvids[index]);
+          onProgress(++completed, bvids.length);
+        }
+      }
+      const workerCount = Math.min(concurrency, bvids.length);
+      await Promise.all(Array.from({ length:workerCount }, worker));
+      return results;
+    }
+
+    function fallbackCard(bvid, showTwoPersonTag = false) {
+      const a = document.createElement('a');
+      a.className = 'card'; a.href = `https://www.bilibili.com/video/${bvid}`;
+      a.target = '_blank'; a.rel = 'noopener noreferrer';
+      const twoPersonTag = showTwoPersonTag ? '<span class="two-person-tag">双人贴</span>' : '';
+      a.innerHTML = `<div class="cover"></div><div class="info"><div class="topline"><h2>${twoPersonTag}视频信息加载失败</h2><span class="bvid">${bvid}</span></div><div class="meta error"><span>请稍后刷新</span><span>打开视频 →</span></div></div>`;
+      return a;
+    }
+
+    function formatDuration(seconds = 0) {
+      const h = Math.floor(seconds / 3600), m = Math.floor(seconds % 3600 / 60), s = seconds % 60;
+      return h ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}` : `${m}:${String(s).padStart(2,'0')}`;
+    }
+
+    function formatDate(timestamp) {
+      return new Intl.DateTimeFormat('zh-CN', { year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date(timestamp * 1000));
+    }
+
+    function escapeHtml(value) {
+      const el = document.createElement('span'); el.textContent = value; return el.innerHTML;
+    }
+
+    function loadAvatar(name) {
+      if (!avatarPromises.has(name)) {
+        avatarPromises.set(name, fetch(`/api/avatar?name=${encodeURIComponent(name)}`)
+          .then(response => response.ok ? response.json() : null)
+          .then(result => result?.data || null)
+          .catch(() => null));
+      }
+      return avatarPromises.get(name);
+    }
+
+    function createAvatarStack(members) {
+      const stack = document.createElement('div');
+      stack.className = 'rank-avatar-stack';
+      members.forEach(name => {
+        const avatar = document.createElement('div');
+        avatar.className = 'rank-avatar';
+        avatar.textContent = [...name][0] || '?';
+        avatar.title = name;
+        stack.append(avatar);
+        loadAvatar(name).then(data => {
+          if (!data?.face) return;
+          const image = document.createElement('img');
+          image.alt = name;
+          image.referrerPolicy = 'no-referrer';
+          image.onload = () => avatar.replaceChildren(image);
+          image.src = data.face;
+        });
+      });
+      return stack;
+    }
+
+    function createRankCard(entry, index) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `rank-card rank-${index + 1}`;
+      card.title = `查看 ${entry.name} 的视频`;
+      const number = document.createElement('div');
+      number.className = 'rank-number'; number.textContent = index + 1;
+      const details = document.createElement('div');
+      details.className = 'rank-details';
+      const name = document.createElement('div');
+      name.className = 'rank-name'; name.textContent = entry.name;
+      const score = document.createElement('div');
+      score.className = 'rank-score'; score.textContent = `${entry.score.toFixed(2)} 分`;
+      details.append(name, score);
+      card.append(number, createAvatarStack(entry.members), details);
+      card.onclick = () => selectRankEntry(entry);
+      return card;
+    }
+
+    function renderRanking(scores) {
+      rankingList.replaceChildren();
+      const topScores = scores.slice(0, 20);
+      if (!topScores.length) {
+        rankingList.innerHTML = '<p class="ranking-empty">暂无排行数据</p>';
+        return;
+      }
+      topScores.forEach((entry, index) => rankingList.append(createRankCard(entry, index)));
+    }
+
+    function selectRankEntry(rankEntry) {
+      let matchingEntry = entries.find(entry =>
+        entry.source === selectedSource && entry.names.some(name => rankEntry.members.includes(name))
+      );
+      if (!matchingEntry) {
+        for (const source of SOURCE_FILES) {
+          matchingEntry = entries.find(entry =>
+            entry.source === source.key && entry.names.some(name => rankEntry.members.includes(name))
+          );
+          if (matchingEntry) break;
+        }
+      }
+      if (!matchingEntry) return;
+      selectedSource = matchingEntry.source;
+      selectedName = rankEntry.members.find(name => matchingEntry.names.includes(name)) || matchingEntry.names[0];
+      selectedYear = '全部年份';
+      currentPage = 1;
+      renderSourceTabs();
+      renderFilters(true);
+      render();
+      document.querySelector('.layout').scrollIntoView({ behavior:'smooth', block:'start' });
+    }
+
+    function render() {
+      grid.replaceChildren();
+      const sourceFiltered = videos.filter(item => item.source === selectedSource);
+      const nameFiltered = selectedName === '全部' ? sourceFiltered : sourceFiltered.filter(item => item.names.includes(selectedName));
+      renderYearTabs(nameFiltered);
+      const filtered = selectedYear === '全部年份' ? nameFiltered : nameFiltered.filter(item => getYear(item) === selectedYear);
+      const totalSeconds = filtered.reduce((sum, item) => sum + (item.data?.duration || 0), 0);
+      const totalHours = filtered.length ? Math.max(1, Math.ceil(totalSeconds / 3600)) : 0;
+      const selectedIdentity = selectedName === '全部' ? null : getIdentity(selectedName);
+      const scoreSummary = !selectedIdentity ? ''
+        : `；${selectedSource}板块为「${selectedIdentity.label}」加分${calculateNameScore(selectedName, selectedSource).toFixed(2)}分`;
+      summary.textContent = `共${filtered.length}个视频，共${totalHours}小时${scoreSummary}`;
+      if (!filtered.length) grid.innerHTML = '<p class="status">没有匹配的视频</p>';
+      const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      currentPage = Math.min(currentPage, pages);
+      filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+        .forEach(item => grid.append(item.data ? card(item.data, item.showTwoPersonTag) : fallbackCard(item.bvid, item.showTwoPersonTag)));
+      pagination.replaceChildren();
+      if (pages <= 1) return;
+      addPageButton('‹', currentPage - 1, currentPage === 1);
+      const siblingCount = window.innerWidth < 620 ? 0 : 2;
+      const visiblePages = new Set([1, pages]);
+      for (let page = currentPage - siblingCount; page <= currentPage + siblingCount; page++) {
+        if (page > 1 && page < pages) visiblePages.add(page);
+      }
+      const sortedPages = [...visiblePages].sort((a, b) => a - b);
+      sortedPages.forEach((page, index) => {
+        if (index && page - sortedPages[index - 1] > 1) addPageButton('…', 0, true);
+        addPageButton(String(page), page, false, page === currentPage);
+      });
+      addPageButton('›', currentPage + 1, currentPage === pages);
+    }
+
+    function getYear(item) {
+      return item.data?.pubdate ? String(new Date(item.data.pubdate * 1000).getFullYear()) : '';
+    }
+
+    function renderYearTabs(nameFiltered) {
+      const years = [...new Set(nameFiltered.map(getYear).filter(Boolean))].sort((a, b) => Number(b) - Number(a));
+      if (selectedYear !== '全部年份' && !years.includes(selectedYear)) selectedYear = '全部年份';
+      yearTabs.replaceChildren();
+      ['全部年份', ...years].forEach(year => {
+        const button = document.createElement('button');
+        button.className = 'year-button'; button.textContent = year;
+        button.classList.toggle('active', year === selectedYear);
+        button.onclick = () => { selectedYear = year; currentPage = 1; render(); };
+        yearTabs.append(button);
+      });
+    }
+
+    function addPageButton(label, page, disabled, active = false) {
+      const button = document.createElement('button');
+      button.textContent = label; button.disabled = disabled; button.classList.toggle('active', active);
+      button.onclick = () => { currentPage = page; render(); window.scrollTo({ top:0, behavior:'smooth' }); };
+      pagination.append(button);
+    }
+
+    function renderSourceTabs() {
+      sourceTabs.replaceChildren();
+      SOURCE_FILES.forEach(source => {
+        const button = document.createElement('button');
+        const count = entries.filter(entry => entry.source === source.key).length;
+        button.className = 'source-button';
+        button.classList.toggle('active', source.key === selectedSource);
+        button.innerHTML = `<span>${source.label}</span> <span class="filter-count">${count}</span>`;
+        button.onclick = () => {
+          selectedSource = source.key;
+          currentPage = 1;
+          filterPage = 1;
+          renderSourceTabs();
+          renderFilters();
+          render();
+        };
+        sourceTabs.append(button);
+      });
+    }
+
+    function renderFilters(revealSelected = false) {
+      const sourceEntries = entries.filter(entry => entry.source === selectedSource);
+      const sourceVideos = videos.filter(item => item.source === selectedSource);
+      const names = [...new Set(sourceEntries.flatMap(entry => entry.names))].sort((a, b) => {
+        const videosA = sourceVideos.filter(item => item.names.includes(a));
+        const videosB = sourceVideos.filter(item => item.names.includes(b));
+        return videosB.length - videosA.length || a.localeCompare(b, 'zh-CN');
+      });
+      if (selectedName !== '全部' && !names.includes(selectedName)) selectedName = '全部';
+      filterList.replaceChildren();
+      const filterPages = Math.max(1, Math.ceil(names.length / FILTER_PAGE_SIZE));
+      const selectedIndex = names.indexOf(selectedName);
+      if (revealSelected && selectedIndex >= 0) filterPage = Math.floor(selectedIndex / FILTER_PAGE_SIZE) + 1;
+      filterPage = Math.min(filterPage, filterPages);
+      const visibleNames = names.slice((filterPage - 1) * FILTER_PAGE_SIZE, filterPage * FILTER_PAGE_SIZE);
+      ['全部', ...visibleNames].forEach(name => {
+        const button = document.createElement('button');
+        const count = name === '全部' ? sourceEntries.length : sourceEntries.filter(entry => entry.names.includes(name)).length;
+        button.className = 'filter-button';
+        button.classList.toggle('active', name === selectedName);
+        button.innerHTML = `<span>${escapeHtml(name)}</span><span class="filter-count">${count}</span>`;
+        button.onclick = () => { selectedName = name; selectedYear = '全部年份'; currentPage = 1; renderFilters(); render(); };
+        filterList.append(button);
+      });
+      filterPagination.replaceChildren();
+      if (filterPages > 1) {
+        const previous = document.createElement('button');
+        previous.textContent = '‹'; previous.disabled = filterPage === 1;
+        previous.onclick = () => { filterPage--; renderFilters(); };
+        const label = document.createElement('span'); label.textContent = `${filterPage} / ${filterPages}`;
+        const next = document.createElement('button');
+        next.textContent = '›'; next.disabled = filterPage === filterPages;
+        next.onclick = () => { filterPage++; renderFilters(); };
+        filterPagination.append(previous, label, next);
+      }
+    }
+
+    function buildIdentityMap(text) {
+      const parent = new Map(), order = new Map();
+      let nextOrder = 0;
+      function ensure(name) {
+        if (!parent.has(name)) {
+          parent.set(name, name);
+          order.set(name, nextOrder++);
+        }
+      }
+      function find(name) {
+        const currentParent = parent.get(name);
+        if (currentParent !== name) parent.set(name, find(currentParent));
+        return parent.get(name);
+      }
+      function union(first, second) {
+        const firstRoot = find(first), secondRoot = find(second);
+        if (firstRoot === secondRoot) return;
+        const earlier = order.get(firstRoot) <= order.get(secondRoot) ? firstRoot : secondRoot;
+        const later = earlier === firstRoot ? secondRoot : firstRoot;
+        parent.set(later, earlier);
+      }
+      text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).forEach(line => {
+        const names = [...new Set(line.split(/\s+/).filter(Boolean))];
+        names.forEach(ensure);
+        for (let index = 1; index < names.length; index++) union(names[0], names[index]);
+      });
+      const membersByRoot = new Map();
+      [...parent.keys()].sort((a, b) => order.get(a) - order.get(b)).forEach(name => {
+        const root = find(name);
+        if (!membersByRoot.has(root)) membersByRoot.set(root, []);
+        membersByRoot.get(root).push(name);
+      });
+      const result = new Map();
+      membersByRoot.forEach(members => {
+        const identity = { key:`group:${members.join('\u0001')}`, label:members.join(' & '), members };
+        members.forEach(name => result.set(name, identity));
+      });
+      return result;
+    }
+
+    function getIdentity(name) {
+      return identityByName.get(name) || { key:`name:${name}`, label:name, members:[name] };
+    }
+
+    function getVideoScore(video) {
+      let points = video.source === 'src'
+        ? (video.data?.duration || 0) / 3600
+        : video.source === 'liver' ? 3 : 1;
+      if (video.showTwoPersonTag) points *= 2;
+      return points;
+    }
+
+    function calculateNameScore(name, source) {
+      const identity = getIdentity(name);
+      const counted = new Set();
+      return videos.reduce((total, video) => {
+        if (video.source !== source || !video.names.some(videoName => getIdentity(videoName).key === identity.key)) return total;
+        const countKey = `${source}:${video.bvid}:${identity.key}`;
+        if (counted.has(countKey)) return total;
+        counted.add(countKey);
+        return total + getVideoScore(video);
+      }, 0);
+    }
+
+    function calculateScores() {
+      const scores = new Map();
+      const counted = new Set();
+      videos.forEach(video => {
+        video.names.forEach(name => {
+          const identity = getIdentity(name);
+          const countKey = `${video.source}:${video.bvid}:${identity.key}`;
+          if (counted.has(countKey)) return;
+          counted.add(countKey);
+          const current = scores.get(identity.key) || { name:identity.label, members:identity.members, score:0 };
+          current.score += getVideoScore(video);
+          scores.set(identity.key, current);
+        });
+      });
+      return [...scores.values()]
+        .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'zh-CN'));
+    }
+
+    async function exportScores(scores = calculateScores()) {
+      try {
+        const response = await fetch('/api/scores', {
+          method:'POST',
+          headers:{ 'Content-Type':'application/json' },
+          body:JSON.stringify({ scores })
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      } catch (error) {
+        console.error('名字分数文件写入失败', error);
+      }
+    }
+
+    async function refreshFromSource() {
+      try {
+        const sources = await Promise.all(SOURCE_FILES.map(async source => {
+          const response = await fetch(`${source.file}?t=${Date.now()}`, { cache:'no-store' });
+          if (!response.ok) throw new Error(`${source.file} 读取失败`);
+          return { ...source, text:await response.text() };
+        }));
+        let identityText = '';
+        try {
+          const identityResponse = await fetch(`identity.txt?t=${Date.now()}`, { cache:'no-store' });
+          if (identityResponse.ok) identityText = await identityResponse.text();
+        } catch {}
+        const sourceSignature = `${sources.map(source => `${source.key}\n${source.text}`).join('\n\0\n')}\n\0identity\n${identityText}`;
+        if (sourceSignature === lastSource) return;
+        lastSource = sourceSignature;
+        identityByName = buildIdentityMap(identityText);
+        entries = sources.flatMap(source => source.text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
+          const match = line.match(/^(BV1[0-9A-Za-z]{9})(.*)$/);
+          if (!match) return null;
+          const nameText = match[2].trim();
+          const parts = nameText ? nameText.split(/\s+/) : [];
+          const suppressTwoPersonTag = parts[parts.length - 1] === '()';
+          const names = parts.slice(0, suppressTwoPersonTag ? -1 : undefined);
+          return { bvid:match[1], names:[...new Set(names)], source:source.key, suppressTwoPersonTag };
+        })).filter(Boolean);
+        grid.innerHTML = '<p class="status">正在获取视频信息…</p>';
+        pagination.replaceChildren();
+        renderSourceTabs();
+        renderFilters();
+        const uniqueBvids = [...new Set(entries.map(entry => entry.bvid))];
+        const loadedVideos = await loadVideos(uniqueBvids, 6, (completed, total) => {
+          if (completed === total || completed % 10 === 0) {
+            grid.innerHTML = `<p class="status">正在获取视频信息… ${completed} / ${total}</p>`;
+          }
+        });
+        const videosByBvid = new Map(loadedVideos.map(result => [result.bvid, result]));
+        videos = entries.map(entry => ({
+          ...videosByBvid.get(entry.bvid),
+          names:entry.names,
+          source:entry.source,
+          showTwoPersonTag:entry.names.length === 1 && !entry.suppressTwoPersonTag
+        })).sort((a, b) => (b.data?.pubdate || 0) - (a.data?.pubdate || 0));
+        currentPage = 1;
+        renderSourceTabs();
+        renderFilters();
+        render();
+        const scores = calculateScores();
+        renderRanking(scores);
+        await exportScores(scores);
+      } catch (error) {
+        grid.innerHTML = `<p class="status error">无法读取视频来源文件，请通过“启动网页.cmd”打开页面。</p>`;
+      }
+    }
+
+    refreshFromSource();
+  </script>
+</body>
+</html>
