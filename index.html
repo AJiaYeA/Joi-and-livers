@@ -9,6 +9,11 @@
     * { box-sizing: border-box; }
     body { margin:0; min-height:100vh; font-family:Inter,"PingFang SC","Microsoft YaHei",sans-serif; color:#f6f7fb; background:radial-gradient(circle at 80% 0,#2d1d35 0,transparent 35%),#0d0f14; }
     .ranking-shell { width:calc(100% - 48px); max-width:1440px; margin:24px auto; padding:14px; overflow:hidden; background:linear-gradient(145deg,#191c25dd,#11131ae8); border:1px solid #2d323e; border-radius:20px; box-shadow:0 22px 55px #0005; }
+    .ranking-toolbar { display:flex; justify-content:flex-end; margin-bottom:9px; }
+    .identity-toggle { min-width:86px; height:32px; padding:0 13px; color:var(--muted); font-weight:700; background:#20242d; border:1px solid #303641; border-radius:999px; cursor:pointer; transition:.2s ease; }
+    .identity-toggle:hover:not(:disabled) { color:white; border-color:#fb729988; }
+    .identity-toggle.active { color:white; background:#fb729922; border-color:var(--pink); box-shadow:0 4px 14px #fb729933; }
+    .identity-toggle:disabled { opacity:.35; cursor:not-allowed; }
     .ranking-list { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; }
     .rank-card { position:relative; display:grid; grid-template-columns:38px auto minmax(0,1fr); align-items:center; gap:10px; width:100%; min-width:0; min-height:68px; padding:9px 12px; overflow:hidden; color:inherit; font:inherit; text-align:left; background:#20242d; border:1px solid #303641; border-radius:11px; cursor:pointer; transition:.2s ease; }
     .rank-card:hover { transform:translateY(-2px); border-color:#fb729988; background:#292d38; box-shadow:0 8px 20px #0004; }
@@ -90,6 +95,7 @@
 </head>
 <body>
   <section class="ranking-shell" aria-label="贴贴贡献排行榜">
+    <div class="ranking-toolbar"><button class="identity-toggle" id="identityToggle" type="button" aria-pressed="true">灵视：开</button></div>
     <div class="ranking-list" id="rankingList"><p class="ranking-empty">排行榜将在视频统计完成后生成…</p></div>
   </section>
   <div class="layout">
@@ -106,6 +112,7 @@
       <nav class="pagination" id="pagination" aria-label="视频分页"></nav>
     </main>
   </div>
+  <script src="site-data.js"></script>
   <script>
     const grid = document.querySelector('#videos');
     const pagination = document.querySelector('#pagination');
@@ -115,17 +122,19 @@
     const sourceTabs = document.querySelector('#sourceTabs');
     const yearTabs = document.querySelector('#yearTabs');
     const rankingList = document.querySelector('#rankingList');
+    const identityToggle = document.querySelector('#identityToggle');
     const PAGE_SIZE = 10;
     const FILTER_PAGE_SIZE = 10;
     const SOURCE_FILES = [
-      { key:'src', file:'src.txt', label:'src' },
-      { key:'liver', file:'src(liver).txt', label:'liver' },
-      { key:'fanmade', file:'src(fanmade).txt', label:'fanmade' }
+      { key:'src', label:'src' },
+      { key:'liver', label:'liver' },
+      { key:'fanmade', label:'fanmade' }
     ];
     let videos = [], entries = [], currentPage = 1, filterPage = 1;
     let identityByName = new Map();
+    let identityEnabled = true;
     const avatarPromises = new Map();
-    let selectedSource = 'src', selectedName = '全部', selectedYear = '全部年份', lastSource = '';
+    let selectedSource = 'src', selectedName = '全部', selectedYear = '全部年份';
 
     function card(video, showTwoPersonTag = false) {
       const a = document.createElement('a');
@@ -136,32 +145,6 @@
       const twoPersonTag = showTwoPersonTag ? '<span class="two-person-tag">双人贴</span>' : '';
       a.innerHTML = `<div class="cover"><img src="${video.pic.replace('http:','https:')}" alt="" referrerpolicy="no-referrer"><span class="badge">${formatDuration(video.duration)}</span></div><div class="info"><div class="topline"><h2>${twoPersonTag}${escapeHtml(video.title)}</h2><span class="bvid">${video.bvid}</span></div><div class="date">${formatDate(video.pubdate)}</div><div class="meta"><span>${escapeHtml(video.owner?.name || '哔哩哔哩')}</span><span>点击播放 →</span></div></div>`;
       return a;
-    }
-
-    async function loadVideo(bvid) {
-      try {
-        const response = await fetch(`/api/video?bvid=${encodeURIComponent(bvid)}`, { cache:'no-store' });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const result = await response.json();
-        return { bvid, data:result.data || null };
-      } catch (error) {
-        return { bvid, data:null };
-      }
-    }
-
-    async function loadVideos(bvids, concurrency = 6, onProgress = () => {}) {
-      const results = new Array(bvids.length);
-      let nextIndex = 0, completed = 0;
-      async function worker() {
-        while (nextIndex < bvids.length) {
-          const index = nextIndex++;
-          results[index] = await loadVideo(bvids[index]);
-          onProgress(++completed, bvids.length);
-        }
-      }
-      const workerCount = Math.min(concurrency, bvids.length);
-      await Promise.all(Array.from({ length:workerCount }, worker));
-      return results;
     }
 
     function fallbackCard(bvid, showTwoPersonTag = false) {
@@ -188,10 +171,7 @@
 
     function loadAvatar(name) {
       if (!avatarPromises.has(name)) {
-        avatarPromises.set(name, fetch(`/api/avatar?name=${encodeURIComponent(name)}`)
-          .then(response => response.ok ? response.json() : null)
-          .then(result => result?.data || null)
-          .catch(() => null));
+        avatarPromises.set(name, Promise.resolve(window.JOI_SITE_DATA?.avatars?.[name] || null));
       }
       return avatarPromises.get(name);
     }
@@ -383,7 +363,7 @@
       }
     }
 
-    function buildIdentityMap(text) {
+    function buildIdentityMap(groups) {
       const parent = new Map(), order = new Map();
       let nextOrder = 0;
       function ensure(name) {
@@ -404,8 +384,8 @@
         const later = earlier === firstRoot ? secondRoot : firstRoot;
         parent.set(later, earlier);
       }
-      text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).forEach(line => {
-        const names = [...new Set(line.split(/\s+/).filter(Boolean))];
+      groups.forEach(group => {
+        const names = [...new Set(group.filter(Boolean))];
         names.forEach(ensure);
         for (let index = 1; index < names.length; index++) union(names[0], names[index]);
       });
@@ -424,7 +404,17 @@
     }
 
     function getIdentity(name) {
-      return identityByName.get(name) || { key:`name:${name}`, label:name, members:[name] };
+      return identityEnabled && identityByName.get(name)
+        ? identityByName.get(name)
+        : { key:`name:${name}`, label:name, members:[name] };
+    }
+
+    function renderIdentityToggle() {
+      const available = identityByName.size > 0;
+      identityToggle.disabled = !available;
+      identityToggle.classList.toggle('active', available && identityEnabled);
+      identityToggle.setAttribute('aria-pressed', String(available && identityEnabled));
+      identityToggle.textContent = available ? `灵视：${identityEnabled ? '开' : '关'}` : '灵视：无';
     }
 
     function getVideoScore(video) {
@@ -465,74 +455,41 @@
         .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'zh-CN'));
     }
 
-    async function exportScores(scores = calculateScores()) {
+    function initializeStaticData() {
       try {
-        const response = await fetch('/api/scores', {
-          method:'POST',
-          headers:{ 'Content-Type':'application/json' },
-          body:JSON.stringify({ scores })
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      } catch (error) {
-        console.error('名字分数文件写入失败', error);
-      }
-    }
-
-    async function refreshFromSource() {
-      try {
-        const sources = await Promise.all(SOURCE_FILES.map(async source => {
-          const response = await fetch(`${source.file}?t=${Date.now()}`, { cache:'no-store' });
-          if (!response.ok) throw new Error(`${source.file} 读取失败`);
-          return { ...source, text:await response.text() };
-        }));
-        let identityText = '';
-        try {
-          const identityResponse = await fetch(`identity.txt?t=${Date.now()}`, { cache:'no-store' });
-          if (identityResponse.ok) identityText = await identityResponse.text();
-        } catch {}
-        const sourceSignature = `${sources.map(source => `${source.key}\n${source.text}`).join('\n\0\n')}\n\0identity\n${identityText}`;
-        if (sourceSignature === lastSource) return;
-        lastSource = sourceSignature;
-        identityByName = buildIdentityMap(identityText);
-        entries = sources.flatMap(source => source.text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
-          const match = line.match(/^(BV1[0-9A-Za-z]{9})(.*)$/);
-          if (!match) return null;
-          const nameText = match[2].trim();
-          const parts = nameText ? nameText.split(/\s+/) : [];
-          const suppressTwoPersonTag = parts[parts.length - 1] === '()';
-          const names = parts.slice(0, suppressTwoPersonTag ? -1 : undefined);
-          return { bvid:match[1], names:[...new Set(names)], source:source.key, suppressTwoPersonTag };
-        })).filter(Boolean);
-        grid.innerHTML = '<p class="status">正在获取视频信息…</p>';
-        pagination.replaceChildren();
-        renderSourceTabs();
-        renderFilters();
-        const uniqueBvids = [...new Set(entries.map(entry => entry.bvid))];
-        const loadedVideos = await loadVideos(uniqueBvids, 6, (completed, total) => {
-          if (completed === total || completed % 10 === 0) {
-            grid.innerHTML = `<p class="status">正在获取视频信息… ${completed} / ${total}</p>`;
-          }
-        });
-        const videosByBvid = new Map(loadedVideos.map(result => [result.bvid, result]));
+        const staticData = window.JOI_SITE_DATA;
+        if (!staticData?.entries || !staticData?.videos) throw new Error('site-data.js 缺失或格式无效');
+        entries = staticData.entries;
+        identityByName = buildIdentityMap(staticData.identityGroups || []);
+        identityEnabled = identityByName.size > 0;
         videos = entries.map(entry => ({
-          ...videosByBvid.get(entry.bvid),
+          bvid:entry.bvid,
+          data:staticData.videos[entry.bvid] || null,
           names:entry.names,
           source:entry.source,
           showTwoPersonTag:entry.names.length === 1 && !entry.suppressTwoPersonTag
         })).sort((a, b) => (b.data?.pubdate || 0) - (a.data?.pubdate || 0));
         currentPage = 1;
+        renderIdentityToggle();
         renderSourceTabs();
         renderFilters();
         render();
-        const scores = calculateScores();
-        renderRanking(scores);
-        await exportScores(scores);
+        renderRanking(calculateScores());
       } catch (error) {
-        grid.innerHTML = `<p class="status error">无法读取视频来源文件，请通过“启动网页.cmd”打开页面。</p>`;
+        rankingList.innerHTML = '<p class="ranking-empty error">静态数据加载失败</p>';
+        grid.innerHTML = '<p class="status error">无法读取 site-data.js。请确认它与 index.html 位于同一目录。</p>';
       }
     }
 
-    refreshFromSource();
+    identityToggle.onclick = () => {
+      if (!identityByName.size) return;
+      identityEnabled = !identityEnabled;
+      renderIdentityToggle();
+      renderRanking(calculateScores());
+      render();
+    };
+
+    initializeStaticData();
   </script>
 </body>
 </html>

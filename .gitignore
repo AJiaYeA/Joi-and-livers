@@ -1,3 +1,14 @@
 video-cache.json
-name-scores.txt
-
+.DS_Store
+Thumbs.db
+avatar-cache.json
+package.json
+server.js
+src.txt
+src(liver).txt
+src(fanmade).txt
+start-web.cmd
+start-web.sh
+使用说明.md
+启动网页.cmd
+灵视.txt
