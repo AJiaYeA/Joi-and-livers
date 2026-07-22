@@ -528,7 +528,7 @@
         renderRanking(scores);
         await exportScores(scores);
       } catch (error) {
-        grid.innerHTML = `<p class="status error">无法读取视频来源文件，请通过“启动网页.cmd”打开页面。</p>`;
+        grid.innerHTML = '<p class="status error">无法读取视频来源文件。请确认来源文件与网页程序位于同一目录，并通过当前系统对应的启动脚本打开。</p>';
       }
     }
 

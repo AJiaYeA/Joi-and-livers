@@ -219,9 +219,13 @@ async function readJsonBody(request, maximumBytes = 1024 * 1024) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-http.createServer(async (request, response) => {
+const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');
   const pathname = url.pathname;
+  if (pathname === '/api/health') {
+    response.writeHead(200, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store' });
+    return response.end(JSON.stringify({ app:'joi-and-livers', status:'ok' }));
+  }
   if (pathname === '/api/video') {
     const bvid = url.searchParams.get('bvid') || '';
     if (!/^BV1[0-9A-Za-z]{9}$/.test(bvid)) {
@@ -285,4 +289,24 @@ http.createServer(async (request, response) => {
     response.writeHead(200, { 'Content-Type': entry[1], 'Cache-Control': 'no-store' });
     response.end(content);
   });
-}).listen(8767, '127.0.0.1');
+});
+
+const configuredPort = Number.parseInt(process.env.PORT || '8767', 10);
+const firstPort = Number.isInteger(configuredPort) && configuredPort > 0 && configuredPort <= 65503
+  ? configuredPort : 8767;
+
+function listen(port, remainingAttempts = 32) {
+  server.once('error', error => {
+    if (error.code === 'EADDRINUSE' && remainingAttempts > 0) {
+      console.warn(`Port ${port} is in use; trying ${port + 1}.`);
+      return listen(port + 1, remainingAttempts - 1);
+    }
+    console.error(error);
+    process.exitCode = 1;
+  });
+  server.listen(port, '127.0.0.1', () => {
+    console.log(`Joi and Livers is running at http://127.0.0.1:${port}/index.html`);
+  });
+}
+
+listen(firstPort);
